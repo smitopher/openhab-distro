@@ -256,7 +256,7 @@ else
 fi
 
 ## Without the master password, nobody can read the encrypted passwords with the backup alone
-secretsPassword="userdata/secrets/local/master-password"
+secretsPassword="userdata/secrets/openhab/master-password"
 if [ "$bSecretsPassword" = "1" ]; then
   if [ -f "$TempDir/$secretsPassword" ]; then
     echo "This backup includes the master password for encrypted passwords. Keep it in a safe place."
