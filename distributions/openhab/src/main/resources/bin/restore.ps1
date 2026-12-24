@@ -193,7 +193,15 @@ Function Restore-openHAB {
             try {
                 # Remove everything not in the 'etc' directory (or backups if user put the backups there)
                 # Will overwrite existing files in 'etc' leaving any non-match (ie new) files intact
-                Get-ChildItem -Path "$OHUserData\" -Recurse -ErrorAction Stop | Where-Object { (($_.FullName -NotMatch ".*\\etc\\*.*") -and ($_.FullName -NotMatch ".*\\backups\\*.*")) }  | ForEach-Object { 
+                # A backup normally leaves out the master password for encrypted passwords, so keep the one of this host
+                $Keep = @()
+                if (-Not (Test-Path "$TempDir\userdata\secrets\local\master-password")) {
+                    $Root = (Get-Item $OHUserData -ErrorAction Stop).FullName.TrimEnd("\")
+                    if (Test-Path "$Root\secrets\local\master-password") {
+                        $Keep = @("$Root\secrets", "$Root\secrets\local", "$Root\secrets\local\master-password")
+                    }
+                }
+                Get-ChildItem -Path "$OHUserData\" -Recurse -ErrorAction Stop | Where-Object { (($_.FullName -NotMatch ".*\\etc\\*.*") -and ($_.FullName -NotMatch ".*\\backups\\*.*") -and ($Keep -NotContains $_.FullName)) }  | ForEach-Object { 
                     DeleteIfExists $_.fullname
                 }
                 Copy-Item -Path "$TempDir\userdata\*" -Destination $OHUserData -Recurse -Force -ErrorAction Stop

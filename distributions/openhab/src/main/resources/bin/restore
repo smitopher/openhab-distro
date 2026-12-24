@@ -194,6 +194,15 @@ if [ "$bText" = "0" ] && [ "$bUI" = "0" ]; then
     }
   fi
 
+  ## A backup normally leaves out the master password for encrypted passwords, so keep the one of this host
+  secretsPassword="secrets/local/master-password"
+  if [ -f "$OPENHAB_USERDATA/$secretsPassword" ] && [ ! -e "$TempDir/userdata/$secretsPassword" ]; then
+    mkdir -p "$TempDir/userdata/secrets/local" && cp -p "$OPENHAB_USERDATA/$secretsPassword" "$TempDir/userdata/$secretsPassword" || {
+      echo "Could not keep the master password for encrypted passwords..." >&2
+      exit 1
+    }
+  fi
+
   echo "Deleting old userdata folder..."
   rm -rf "${OPENHAB_USERDATA:?}/"*
 

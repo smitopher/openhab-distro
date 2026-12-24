@@ -1,7 +1,7 @@
 #!/bin/sh
 
 usage() {
-   echo "Usage: backup [--noninteractive] [--noroot] [--full] [filename]"
+   echo "Usage: backup [--noninteractive] [--noroot] [--full] [--include-secrets-password] [filename]"
    echo ""
    echo "  e.g. ./backup                     << Makes a file with a timed filename"
    echo "       ./backup myBackup.zip        << Makes a file called myBackup.zip"
@@ -23,6 +23,10 @@ usage() {
    echo "that are normally excluded. It also includes the Piper, Vosk & Whisper voice add-on directories"
    echo "that are normally excluded due to the model size."
    echo ""
+   echo "A backup leaves out the master password for encrypted passwords, so that nobody can read them with the"
+   echo "backup alone. On a new host, you then need your recovery key. With --include-secrets-password, the backup"
+   echo "includes the master password. Keep such a backup in a safe place. This works only in interactive mode."
+   echo ""
    echo "Backup directory: '$OPENHAB_BACKUPS'"
    echo "Set \$OPENHAB_BACKUPS to change the default backup directory."
    echo "Backup temporary directory: '$OPENHAB_BACKUPS_TEMP'"
@@ -43,6 +47,7 @@ getFullPath() {
 bFull="0"
 bInteractive="1"
 bNoRoot="0"
+bSecretsPassword="0"
 sZipFile=""
 sWebFile="latest_backup.zip"
 
@@ -62,6 +67,9 @@ setup(){
         --noroot)
             bNoRoot="1"
             ;;
+        --include-secrets-password)
+            bSecretsPassword="1"
+            ;;
         *)
             sZipFile="$1"
             ;;
@@ -74,6 +82,11 @@ setup(){
         echo "Full backup must be run interactively. Exiting." >&2
         exit 1
     fi
+    ## The web server of openHAB offers this backup to everyone on the network
+    if [ "$bSecretsPassword" = "1" ];then
+        echo "A backup with the master password must be run interactively. Exiting." >&2
+        exit 1
+    fi
     OPENHAB_USERDATA="/var/lib/openhab"
   else
     ## Ask to run as root to prevent us from running sudo in this script.
@@ -82,6 +95,9 @@ setup(){
      exit 1
     fi
   fi
+
+  ## Only the owner can read the temporary files and the backup
+  [ "$bSecretsPassword" = "1" ] && umask 077
 
   command -v zip >/dev/null 2>&1 || {
     echo "'zip' program was not found, please install it first." >&2
@@ -133,6 +149,12 @@ setup(){
     getFullPath "$sZipFile"
   fi
 
+  ## An existing file would keep its permissions
+  if [ "$bSecretsPassword" = "1" ] && [ -e "$OutputFile" ]; then
+    echo "'$OutputFile' exists. Choose another name for a backup with the master password." >&2
+    exit 1
+  fi
+
   [ "$bInteractive" = "1" ] && echo "Writing to '${OutputFile}'..."
 
   ## Check two of the standard openHAB folders to make sure we're backing up the right thing.
@@ -160,6 +182,13 @@ setup(){
     mkdir -p "$TempDir" || {
     echo "Failed to make temporary directory: $TempDir" >&2
     exit 1
+    }
+  fi
+  ## A new directory, because another user can own or open an existing one
+  if [ "$bSecretsPassword" = "1" ]; then
+    TempDir="$(mktemp -d "$TempDir/secrets.XXXXXX")" || {
+      echo "Failed to make temporary directory" >&2
+      exit 1
     }
   fi
   [ "$bInteractive" = "1" ] && echo "Using $TempDir as TempDir"
@@ -224,6 +253,19 @@ if [ -f "$fileList" ]; then
 else
   echo "System filelist not found, exiting..."
   exit 1
+fi
+
+## Without the master password, nobody can read the encrypted passwords with the backup alone
+secretsPassword="userdata/secrets/local/master-password"
+if [ "$bSecretsPassword" = "1" ]; then
+  if [ -f "$TempDir/$secretsPassword" ]; then
+    echo "This backup includes the master password for encrypted passwords. Keep it in a safe place."
+  fi
+elif [ -e "$TempDir/$secretsPassword" ]; then
+  rm -f "${TempDir:?}/$secretsPassword" || exit 1
+  ## zip adds to an existing file, which can include the master password
+  [ -f "$OutputFile" ] && zip -qd "$OutputFile" "$secretsPassword" >/dev/null 2>&1
+  [ "$bInteractive" = "1" ] && echo "Left out the master password for encrypted passwords. On a new host, you need your recovery key."
 fi
 
 ## Create archive

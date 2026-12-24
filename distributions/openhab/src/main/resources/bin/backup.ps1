@@ -15,6 +15,9 @@ Function Backup-openHAB {
     The name of the zip file to create
     .PARAMETER MaxFiles
     The maximum number of files to keep
+    .PARAMETER IncludeSecretsPassword
+    Includes the master password for encrypted passwords. Without it, a restore on a new host needs the recovery key.
+    Keep such a backup in a safe place, because it is enough to read these passwords.
     .EXAMPLE
     Backup an openHAB instance to a zip file
     Backup-openHAB
@@ -32,7 +35,8 @@ Function Backup-openHAB {
         [Parameter(ValueFromPipeline = $True)]
         [string]$FileName,
         [Parameter(ValueFromPipeline = $True)]
-        [int]$MaxFiles
+        [int]$MaxFiles,
+        [switch]$IncludeSecretsPassword
     )
 
     begin {}
@@ -139,6 +143,19 @@ Function Backup-openHAB {
                 exit PrintAndReturn "Error removing unnecessary files from $TempDir - exiting" $_
             }
 
+            # Without the master password, nobody can read the encrypted passwords with the backup alone
+            $SecretsPassword = "$TempDir\userdata\secrets\local\master-password"
+            $HasSecretsPassword = Test-Path -Path $SecretsPassword
+            if ($HasSecretsPassword -and -Not $IncludeSecretsPassword) {
+                try {
+                    DeleteIfExists $SecretsPassword
+                }
+                catch {
+                    exit PrintAndReturn "Can't leave out the master password for encrypted passwords - exiting" $_
+                }
+                Write-Host -ForegroundColor Yellow "Left out the master password for encrypted passwords. On a new host, you need your recovery key."
+            }
+
             if ([string]::IsNullOrEmpty($FileName)) {
                 $FileName = "$OHBackups\openhab-backup-$timestamp.zip"
             } else {
@@ -166,6 +183,17 @@ Function Backup-openHAB {
             }
             catch {
                 exit PrintAndReturn "Error zipping up files to $FileName - exiting" $_
+            }
+
+            if ($HasSecretsPassword -and $IncludeSecretsPassword) {
+                # Only this user, the administrators and the system can read the file
+                $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                icacls "$FileName" /inheritance:r /grant:r "*${user}:F" "*S-1-5-32-544:F" "*S-1-5-18:F" | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    DeleteIfExists $FileName
+                    exit PrintAndReturn "Can't restrict the access to $FileName, so it was deleted - exiting"
+                }
+                Write-Host -ForegroundColor Yellow "This backup includes the master password for encrypted passwords. Keep it in a safe place."
             }
 
             Write-Host -ForegroundColor Green "Backup created at $FileName"

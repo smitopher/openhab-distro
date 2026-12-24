@@ -11,6 +11,7 @@ IF NOT [%1]==[] ( SET bargs=%bargs% -MaxFiles %~1% )
 IF NOT [%2]==[] ( SET bargs=%bargs% -OHDirectory %~2% )
 IF NOT [%3]==[] ( SET bargs=%bargs% -OHBackups %~3% )
 IF NOT [%4]==[] ( SET bargs=%bargs% -FileName %~4% )
+IF /I "%~5"=="IncludeSecretsPassword" ( SET bargs=%bargs% -IncludeSecretsPassword )
 
 CD %~dp0
 powershell -ExecutionPolicy Bypass -command "&{. .\backup.ps1; Backup-openHAB %bargs% }" 
@@ -23,11 +24,13 @@ if %LEVEL% LSS 0 (
 EXIT /B 0
 
 :printArgs
-ECHO Usage: backup.bat {MaxFiles} {OHDirectory} {OHBackups} {FileName}
+ECHO Usage: backup.bat {MaxFiles} {OHDirectory} {OHBackups} {FileName} {IncludeSecretsPassword}
 ECHO MaxFiles    (optional) - The maximum number of backups to keep (specify 0 for no maximum)
 ECHO OHDirectory (optional) - The openHAB distribution directory
 ECHO OHBackups   (optional) - The directory where backups are stored
 ECHO FileName    (optional) - The backup file name (found in OHBackups)
+ECHO IncludeSecretsPassword (optional) - This word includes the master password for encrypted passwords.
+ECHO               Without it, a restore on a new host needs the recovery key. Keep such a backup in a safe place.
 ECHO.
 ECHO Example to backup openHAB to the default locations
 ECHO    backup.bat
