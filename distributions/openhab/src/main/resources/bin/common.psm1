@@ -102,6 +102,57 @@ function GetOpenHABVersion() {
     return "";
 }
 
+# openHAB restricts the files in userdata\secrets to its own account, for example a service account. An elevated
+# administrator may copy them for a backup nevertheless, but only with the backup mode of robocopy.
+function InvokeRobocopy() {
+    param(
+        [Parameter(Mandatory = $True)]
+        [string[]] $arguments
+    )
+    $user = [Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        $arguments += "/B"
+    }
+    robocopy.exe $arguments /R:0 /W:0 /NP /NJH /NJS /NFL /NDL | Out-Null
+    return $LASTEXITCODE
+}
+
+function HasSecretsPassword() {
+    param(
+        [Parameter(Mandatory = $True)]
+        [string] $userData
+    )
+    if (-Not (Test-Path "$userData\secrets")) {
+        return $False
+    }
+    # only lists the file, because Test-Path cannot look into a folder of another account
+    $code = InvokeRobocopy @("$userData\secrets", "$userData\secrets-none", "master-password", "/S", "/L")
+    if ($code -ge 8) {
+        throw "No access to $userData\secrets. Start PowerShell with the Run as Administrator option, or as the user that runs openHAB"
+    }
+    return ($code -band 1) -eq 1
+}
+
+# Makes the target folder equal to the source folder. An existing folder keeps its permissions.
+function CopySecrets() {
+    param(
+        [Parameter(Mandatory = $True)]
+        [string] $source,
+        [Parameter(Mandatory = $True)]
+        [string] $target,
+        [Parameter(Mandatory = $True)]
+        [boolean] $withPassword
+    )
+    $arguments = @($source, $target, "/MIR")
+    if (-Not $withPassword) {
+        $arguments += @("/XF", "master-password")
+    }
+    $code = InvokeRobocopy $arguments
+    if ($code -ge 8) {
+        throw "Cannot copy $source to $target. Start PowerShell with the Run as Administrator option, or as the user that runs openHAB"
+    }
+}
+
 function GetOpenHABTempDirectory() {
     return (GetOpenHABDirectory "TEMP" "c:\temp") + "\openhab"
 }
@@ -211,6 +262,7 @@ function BoxMessage {
 Export-ModuleMember -Function "BoxMessage"
 Export-ModuleMember -Function "CheckForAdmin"
 Export-ModuleMember -Function "CheckOpenHABRunning"
+Export-ModuleMember -Function "CopySecrets"
 Export-ModuleMember -Function "CreateDirectory"
 Export-ModuleMember -Function "CreateFile"
 Export-ModuleMember -Function "DeleteIfExists"
@@ -219,5 +271,6 @@ Export-ModuleMember -Function "GetOpenHABTempDirectory"
 Export-ModuleMember -Function "GetOpenHABDirectory"
 Export-ModuleMember -Function "GetOpenHABVersion"
 Export-ModuleMember -Function "GetRelativePath"
+Export-ModuleMember -Function "HasSecretsPassword"
 Export-ModuleMember -Function "PrintAndReturn"
 Export-ModuleMember -Function "PrintAndThrow"

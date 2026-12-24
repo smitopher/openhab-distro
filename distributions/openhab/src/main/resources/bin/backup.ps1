@@ -126,8 +126,14 @@ Function Backup-openHAB {
                 if (-Not (Test-Path $TempDir\userdata)) {
                     md -path  $TempDir\userdata
                 }
-                Copy-Item $OHUserData\* $TempDir\userdata -Exclude @("tmp","cache","backup") -Recurse -ErrorAction Stop
+                Copy-Item $OHUserData\* $TempDir\userdata -Exclude @("tmp","cache","backup","secrets") -Recurse -ErrorAction Stop
                 Copy-Item $OHConf $TempDir -Recurse -ErrorAction Stop
+
+                # Without the master password, nobody can read the encrypted passwords with the backup alone
+                $HasSecretsPassword = HasSecretsPassword $OHUserData
+                if (Test-Path "$OHUserData\secrets") {
+                    CopySecrets "$OHUserData\secrets" "$TempDir\userdata\secrets" $IncludeSecretsPassword.IsPresent
+                }
             }
             catch {
                 exit PrintAndReturn "Can't copy the userdata/conf directory to the temporary directory $TempDir - exiting" $_
@@ -143,16 +149,7 @@ Function Backup-openHAB {
                 exit PrintAndReturn "Error removing unnecessary files from $TempDir - exiting" $_
             }
 
-            # Without the master password, nobody can read the encrypted passwords with the backup alone
-            $SecretsPassword = "$TempDir\userdata\secrets\local\master-password"
-            $HasSecretsPassword = Test-Path -Path $SecretsPassword
             if ($HasSecretsPassword -and -Not $IncludeSecretsPassword) {
-                try {
-                    DeleteIfExists $SecretsPassword
-                }
-                catch {
-                    exit PrintAndReturn "Can't leave out the master password for encrypted passwords - exiting" $_
-                }
                 Write-Host -ForegroundColor Yellow "Left out the master password for encrypted passwords. On a new host, you need your recovery key."
             }
 

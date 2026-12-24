@@ -179,6 +179,20 @@ Function Restore-openHAB {
                 }
             }
 
+            # First, because it fails if this user has no access to the files. Nothing else has changed then.
+            Write-Host -ForegroundColor Cyan "Copying the $TempDir\userdata\secrets to $OHUserData\secrets"
+            try {
+                if (-Not (Test-Path "$TempDir\userdata\secrets")) {
+                    CreateDirectory "$TempDir\userdata\secrets"
+                }
+                # A backup normally leaves out the master password for encrypted passwords, so keep the one of this host
+                CopySecrets "$TempDir\userdata\secrets" "$OHUserData\secrets" (HasSecretsPassword "$TempDir\userdata")
+                DeleteIfExists "$TempDir\userdata\secrets"
+            }
+            catch {
+                return PrintAndThrow "Error copy $TempDir\userdata\secrets to $OHUserData\secrets - exiting" $_
+            }
+
             Write-Host -ForegroundColor Cyan "Copying the $TempDir\conf to $OHConf"
             try {
                 # Replace the entire directory
@@ -193,15 +207,10 @@ Function Restore-openHAB {
             try {
                 # Remove everything not in the 'etc' directory (or backups if user put the backups there)
                 # Will overwrite existing files in 'etc' leaving any non-match (ie new) files intact
-                # A backup normally leaves out the master password for encrypted passwords, so keep the one of this host
-                $Keep = @()
-                if (-Not (Test-Path "$TempDir\userdata\secrets\local\master-password")) {
-                    $Root = (Get-Item $OHUserData -ErrorAction Stop).FullName.TrimEnd("\")
-                    if (Test-Path "$Root\secrets\local\master-password") {
-                        $Keep = @("$Root\secrets", "$Root\secrets\local", "$Root\secrets\local\master-password")
-                    }
-                }
-                Get-ChildItem -Path "$OHUserData\" -Recurse -ErrorAction Stop | Where-Object { (($_.FullName -NotMatch ".*\\etc\\*.*") -and ($_.FullName -NotMatch ".*\\backups\\*.*") -and ($Keep -NotContains $_.FullName)) }  | ForEach-Object { 
+                Get-ChildItem -Path "$OHUserData\" -ErrorAction Stop | Where-Object { $_.Name -ne "secrets" } | ForEach-Object {
+                    $_
+                    if ($_.PSIsContainer) { Get-ChildItem -Path $_.FullName -Recurse -ErrorAction Stop }
+                } | Where-Object { (($_.FullName -NotMatch ".*\\etc\\*.*") -and ($_.FullName -NotMatch ".*\\backups\\*.*")) } | ForEach-Object {
                     DeleteIfExists $_.fullname
                 }
                 Copy-Item -Path "$TempDir\userdata\*" -Destination $OHUserData -Recurse -Force -ErrorAction Stop
