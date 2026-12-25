@@ -180,17 +180,23 @@ Function Restore-openHAB {
             }
 
             # First, because it fails if this user has no access to the files. Nothing else has changed then.
-            Write-Host -ForegroundColor Cyan "Copying the $TempDir\userdata\secrets to $OHUserData\secrets"
             try {
-                if (-Not (Test-Path "$TempDir\userdata\secrets")) {
-                    CreateDirectory "$TempDir\userdata\secrets"
-                }
                 # A backup normally leaves out the master password for encrypted passwords, so keep the one of this host
-                CopySecrets "$TempDir\userdata\secrets" "$OHUserData\secrets" (HasSecretsPassword "$TempDir\userdata")
-                DeleteIfExists "$TempDir\userdata\secrets"
+                $WithPassword = HasSecretsPassword "$TempDir\userdata"
+                foreach ($folder in $ProtectedFolders) {
+                    if (-Not (Test-Path "$TempDir\userdata\$folder")) {
+                        if (-Not (Test-Path "$OHUserData\$folder")) {
+                            continue
+                        }
+                        CreateDirectory "$TempDir\userdata\$folder"
+                    }
+                    Write-Host -ForegroundColor Cyan "Copying the $TempDir\userdata\$folder to $OHUserData\$folder"
+                    CopyProtected "$TempDir\userdata\$folder" "$OHUserData\$folder" $WithPassword
+                    DeleteIfExists "$TempDir\userdata\$folder"
+                }
             }
             catch {
-                return PrintAndThrow "Error copy $TempDir\userdata\secrets to $OHUserData\secrets - exiting" $_
+                return PrintAndThrow "Error copying the protected folders to $OHUserData - exiting" $_
             }
 
             Write-Host -ForegroundColor Cyan "Copying the $TempDir\conf to $OHConf"
@@ -207,13 +213,15 @@ Function Restore-openHAB {
             try {
                 # Remove everything not in the 'etc' directory (or backups if user put the backups there)
                 # Will overwrite existing files in 'etc' leaving any non-match (ie new) files intact
-                Get-ChildItem -Path "$OHUserData\" -ErrorAction Stop | Where-Object { $_.Name -ne "secrets" } | ForEach-Object {
+                Get-ChildItem -Path "$OHUserData\" -ErrorAction Stop | Where-Object { $ProtectedFolders -notcontains $_.Name } | ForEach-Object {
                     $_
                     if ($_.PSIsContainer) { Get-ChildItem -Path $_.FullName -Recurse -ErrorAction Stop }
                 } | Where-Object { (($_.FullName -NotMatch ".*\\etc\\*.*") -and ($_.FullName -NotMatch ".*\\backups\\*.*")) } | ForEach-Object {
                     DeleteIfExists $_.fullname
                 }
                 Copy-Item -Path "$TempDir\userdata\*" -Destination $OHUserData -Recurse -Force -ErrorAction Stop
+                # The Windows service does not start without this folder
+                CreateDirectory "$OHUserData\tmp"
             }
             catch {
                 return PrintAndThrow "Error copy $TempDir\userdata to $OHUserData - exiting" $_

@@ -102,8 +102,10 @@ function GetOpenHABVersion() {
     return "";
 }
 
-# openHAB restricts the files in userdata\secrets to its own account, for example a service account. An elevated
+# openHAB restricts these folders in userdata to its own account, for example a service account. An elevated
 # administrator may copy them for a backup nevertheless, but only with the backup mode of robocopy.
+$ProtectedFolders = @("secrets", "openbao")
+
 function InvokeRobocopy() {
     param(
         [Parameter(Mandatory = $True)]
@@ -134,7 +136,7 @@ function HasSecretsPassword() {
 }
 
 # Makes the target folder equal to the source folder. An existing folder keeps its permissions.
-function CopySecrets() {
+function CopyProtected() {
     param(
         [Parameter(Mandatory = $True)]
         [string] $source,
@@ -149,7 +151,7 @@ function CopySecrets() {
     }
     $code = InvokeRobocopy $arguments
     if ($code -ge 8) {
-        throw "Cannot copy $source to $target. Start PowerShell with the Run as Administrator option, or as the user that runs openHAB"
+        throw "Cannot copy $source to $target. Stop openHAB, and start PowerShell with the Run as Administrator option, or as the user that runs openHAB"
     }
 }
 
@@ -262,7 +264,8 @@ function BoxMessage {
 Export-ModuleMember -Function "BoxMessage"
 Export-ModuleMember -Function "CheckForAdmin"
 Export-ModuleMember -Function "CheckOpenHABRunning"
-Export-ModuleMember -Function "CopySecrets"
+Export-ModuleMember -Function "CopyProtected"
+Export-ModuleMember -Variable "ProtectedFolders"
 Export-ModuleMember -Function "CreateDirectory"
 Export-ModuleMember -Function "CreateFile"
 Export-ModuleMember -Function "DeleteIfExists"

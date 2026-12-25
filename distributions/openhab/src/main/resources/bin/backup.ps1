@@ -126,13 +126,15 @@ Function Backup-openHAB {
                 if (-Not (Test-Path $TempDir\userdata)) {
                     md -path  $TempDir\userdata
                 }
-                Copy-Item $OHUserData\* $TempDir\userdata -Exclude @("tmp","cache","backup","secrets") -Recurse -ErrorAction Stop
+                Copy-Item $OHUserData\* $TempDir\userdata -Exclude (@("tmp","cache","backup") + $ProtectedFolders) -Recurse -ErrorAction Stop
                 Copy-Item $OHConf $TempDir -Recurse -ErrorAction Stop
 
                 # Without the master password, nobody can read the encrypted passwords with the backup alone
                 $HasSecretsPassword = HasSecretsPassword $OHUserData
-                if (Test-Path "$OHUserData\secrets") {
-                    CopySecrets "$OHUserData\secrets" "$TempDir\userdata\secrets" $IncludeSecretsPassword.IsPresent
+                foreach ($folder in $ProtectedFolders) {
+                    if (Test-Path "$OHUserData\$folder") {
+                        CopyProtected "$OHUserData\$folder" "$TempDir\userdata\$folder" $IncludeSecretsPassword.IsPresent
+                    }
                 }
             }
             catch {
